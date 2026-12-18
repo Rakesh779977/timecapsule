@@ -40,6 +40,7 @@ For detailed sequence, ER, and worker state diagrams, see:
 - [`docs/sdk-integration.md`](docs/sdk-integration.md)
 - [`docs/security.md`](docs/security.md)
 - [`docs/deployment.md`](docs/deployment.md)
+- [`docs/deployment-free.md`](docs/deployment-free.md) **(Zero-cost Render Free + Neon Free guide)**
 - [`docs/benchmarks.md`](docs/benchmarks.md)
 
 ---
@@ -68,6 +69,14 @@ docker compose up --build
 Then open **`http://localhost:5173`**, click **Launch Replay Console**, and sign in with the default local dev credentials from `.env.example`:
 - Email: `admin@timecapsule.local`
 - Password: `timecapsule-admin-dev`
+
+---
+
+## Zero-Cost Cloud Deployment (Render Free + Neon Free)
+
+TimeCapsule can be deployed at **$0/month** using a single Render Free Docker Web Service (FastAPI + embedded async replay worker via `TIMECAPSULE_EMBEDDED_WORKER=true`), a Render Free Static Site (React/Vite), and Neon Free PostgreSQL.
+
+See the full step-by-step guide in [`docs/deployment-free.md`](docs/deployment-free.md) and the blueprint in [`render.yaml`](render.yaml).
 
 ---
 

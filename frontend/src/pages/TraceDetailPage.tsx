@@ -35,6 +35,10 @@ export function TraceDetailPage() {
     queryKey: ['trace-detail', traceId],
     queryFn: () => api.getTraceDetail(traceId),
     enabled: Boolean(traceId),
+    refetchInterval: (query) => {
+      const jobs = query.state.data?.replay_jobs || [];
+      return jobs.some((j) => j.status === 'pending' || j.status === 'running') ? 1500 : false;
+    },
   });
 
   const replayMutation = useMutation({

@@ -38,6 +38,11 @@ class Settings(BaseSettings):
     debug: bool = False
 
     database_url: str = "sqlite:///./timecapsule.db"
+    db_pool_size: int = 3
+    db_max_overflow: int = 2
+    db_pool_recycle_seconds: int = 300
+    db_pool_timeout_seconds: int = 15
+    db_connect_timeout_seconds: int = 10
 
     secret_key: str = "dev-only-insecure-secret-change-in-production-32chars"
     admin_email: str = "admin@timecapsule.local"
@@ -53,6 +58,8 @@ class Settings(BaseSettings):
     rate_limit_ingest_per_min: int = 600
     retention_days: int = 30
 
+    embedded_worker: bool = False
+    embedded_worker_shutdown_timeout_seconds: float = 10.0
     worker_id: str = "worker-1"
     worker_poll_interval_seconds: float = 1.0
     worker_lease_seconds: int = 60
@@ -62,21 +69,30 @@ class Settings(BaseSettings):
     @field_validator("database_url")
     @classmethod
     def normalize_database_url(cls, value: str) -> str:
-        # Render and some PaaS providers emit postgres:// URLs; SQLAlchemy expects postgresql+psycopg2://
-        if value.startswith("postgres://"):
-            return "postgresql+psycopg2://" + value[len("postgres://") :]
-        if value.startswith("postgresql://") and "+" not in value.split("://", 1)[0]:
-            return "postgresql+psycopg2://" + value[len("postgresql://") :]
-        return value
+        cleaned = value.strip()
+        # Render, Neon, and PaaS providers often emit postgres:// or postgresql:// URLs;
+        # rewrite the scheme while preserving all SSL and pooling query parameters.
+        if cleaned.startswith("postgres://"):
+            return "postgresql+psycopg2://" + cleaned[len("postgres://") :]
+        if cleaned.startswith("postgresql://") and "+" not in cleaned.split("://", 1)[0]:
+            return "postgresql+psycopg2://" + cleaned[len("postgresql://") :]
+        return cleaned
 
     @property
     def cors_origin_list(self) -> list[str]:
-        return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
+        return [
+            origin.strip().rstrip("/") for origin in self.cors_origins.split(",") if origin.strip()
+        ]
 
     def validate_production_secrets(self) -> None:
-        """Fail fast in production when insecure defaults or missing secrets are detected."""
+        """Fail fast in production when insecure defaults, missing secrets, or SQLite are set."""
         if self.env != "production":
             return
+        if self.database_url.startswith("sqlite"):
+            raise RuntimeError(
+                "Production mode requires PostgreSQL TIMECAPSULE_DATABASE_URL; "
+                "SQLite fallback is disabled."
+            )
         if self.secret_key in INSECURE_DEFAULT_SECRETS or len(self.secret_key) < 32:
             raise RuntimeError(
                 "TIMECAPSULE_SECRET_KEY must be a strong random value (>=32 chars) in production."
@@ -90,9 +106,12 @@ class Settings(BaseSettings):
 
 
 @lru_cache
+def _cached_settings() -> Settings:
+    return Settings()
+
+
 def get_settings() -> Settings:
-    settings = Settings()
     # Allow explicit override in tests when env vars are mutated after import
     if os.environ.get("TIMECAPSULE_SKIP_CACHE") == "1":
         return Settings()
-    return settings
+    return _cached_settings()

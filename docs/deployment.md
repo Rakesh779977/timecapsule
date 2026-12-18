@@ -14,23 +14,11 @@ Exposed local endpoints:
 - **Backend API**: `http://localhost:8000/api/v1/health`
 - **Checkout Demo Service**: `http://localhost:8001/health`
 
-## 2. Deploying on Render (`render.yaml`)
+## 2. Zero-Cost Render + Neon Deployment (`render.yaml`)
 
-This repository includes a Render Blueprint ([`render.yaml`](../render.yaml)) defining:
-- `timecapsule-db`: Managed PostgreSQL database (`plan: free` — note Render free PostgreSQL expires after 30 days unless upgraded).
-- `timecapsule-api`: Docker-based FastAPI web service running `alembic upgrade head` on startup with `/api/v1/health` checks (`plan: free`).
-- `timecapsule-replay-worker`: Docker-based independent replay worker (`plan: starter` — Render background workers require a paid plan).
-- `timecapsule-web`: Static React/Vite site (`npm ci && npm run build`, SPA rewrite `/* -> /index.html`).
+This repository's [`render.yaml`](../render.yaml) is configured for **100% free** deployment:
+- `timecapsule-api`: Render Free Docker Web Service running FastAPI + the embedded replay worker (`TIMECAPSULE_EMBEDDED_WORKER=true`, `--workers 1`) and `alembic upgrade head` on startup.
+- `timecapsule-web`: Render Free Static Site (`cd frontend && npm ci && npm run build`, SPA rewrite `/* -> /index.html`).
+- **External Neon Free PostgreSQL**: Supplied via `TIMECAPSULE_DATABASE_URL`.
 
-### Required Environment Variables in Production
-
-| Variable | Service | Notes |
-|---|---|---|
-| `TIMECAPSULE_ENV` | API & Worker | `production` |
-| `TIMECAPSULE_SECRET_KEY` | API & Worker | >= 32 char random secret |
-| `TIMECAPSULE_ADMIN_EMAIL` | API | Administrator login email |
-| `TIMECAPSULE_ADMIN_PASSWORD` | API | >= 12 char strong password |
-| `TIMECAPSULE_COOKIE_SECURE` | API | `true` |
-| `TIMECAPSULE_COOKIE_SAMESITE` | API | `none` (when frontend and API use separate Render subdomains over HTTPS) |
-| `TIMECAPSULE_CORS_ORIGINS` | API | Exact HTTPS origin of `timecapsule-web` |
-| `VITE_API_BASE_URL` | Frontend | Exact HTTPS URL of `timecapsule-api` |
+For the complete setup walkthrough, Neon pooling notes, Render URL ordering, and cold-start behavior, see [`docs/deployment-free.md`](deployment-free.md).

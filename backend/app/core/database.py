@@ -7,22 +7,27 @@ from sqlalchemy import create_engine, event
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
-from app.core.config import get_settings
+from app.core.config import Settings, get_settings
 
 
 class Base(DeclarativeBase):
     """Base SQLAlchemy declarative class."""
 
 
-def _build_engine(database_url: str) -> Engine:
+def _build_engine(database_url: str, settings: Settings | None = None) -> Engine:
+    cfg = settings or get_settings()
     connect_args: dict[str, Any] = {}
     engine_kwargs: dict[str, Any] = {"pool_pre_ping": True}
 
     if database_url.startswith("sqlite"):
         connect_args["check_same_thread"] = False
     else:
-        engine_kwargs["pool_size"] = 10
-        engine_kwargs["max_overflow"] = 20
+        # Conservative pool settings for 512 MB Render Free instances + Neon pooled PostgreSQL.
+        connect_args["connect_timeout"] = cfg.db_connect_timeout_seconds
+        engine_kwargs["pool_size"] = cfg.db_pool_size
+        engine_kwargs["max_overflow"] = cfg.db_max_overflow
+        engine_kwargs["pool_recycle"] = cfg.db_pool_recycle_seconds
+        engine_kwargs["pool_timeout"] = cfg.db_pool_timeout_seconds
 
     engine = create_engine(database_url, connect_args=connect_args, **engine_kwargs)
 
@@ -46,7 +51,7 @@ def get_engine() -> Engine:
     global _engine
     if _engine is None:
         settings = get_settings()
-        _engine = _build_engine(settings.database_url)
+        _engine = _build_engine(settings.database_url, settings=settings)
     return _engine
 
 
@@ -67,8 +72,9 @@ def reset_engine(database_url: str | None = None) -> None:
     global _engine, _session_factory
     if _engine is not None:
         _engine.dispose()
-    target_url = database_url or get_settings().database_url
-    _engine = _build_engine(target_url)
+    settings = get_settings()
+    target_url = database_url or settings.database_url
+    _engine = _build_engine(target_url, settings=settings)
     _session_factory = sessionmaker(
         bind=_engine,
         autocommit=False,

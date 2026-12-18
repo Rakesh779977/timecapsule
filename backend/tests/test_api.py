@@ -7,9 +7,12 @@ from app.core.config import Settings
 from fastapi.testclient import TestClient
 
 
-def test_production_secret_validation() -> None:
+def test_production_secret_and_database_validation() -> None:
+    from app.core.database import _build_engine
+
     bad_settings = Settings(
         env="production",
+        database_url="postgresql+psycopg2://user:pass@ep-cool.us-east-2.aws.neon.tech/neondb?sslmode=require",
         secret_key="short",
         admin_password="timecapsule-admin-dev",
         cookie_secure=False,
@@ -17,13 +20,43 @@ def test_production_secret_validation() -> None:
     with pytest.raises(RuntimeError):
         bad_settings.validate_production_secrets()
 
-    good_settings = Settings(
+    # Production must never silently fall back to SQLite
+    sqlite_prod = Settings(
         env="production",
+        database_url="sqlite:///./timecapsule.db",
         secret_key="x" * 40,
         admin_password="strong-prod-password-123",
         cookie_secure=True,
     )
-    good_settings.validate_production_secrets()
+    with pytest.raises(RuntimeError, match="SQLite"):
+        sqlite_prod.validate_production_secrets()
+
+    # Neon pooled postgres:// URL normalization preserves SSL & channel_binding query params
+    neon_settings = Settings(
+        env="production",
+        database_url="postgres://neondb_owner:pw@ep-test-pooler.c-2.us-east-2.aws.neon.tech/neondb?sslmode=require&channel_binding=require",
+        secret_key="x" * 40,
+        admin_password="strong-prod-password-123",
+        cookie_secure=True,
+        cookie_samesite="none",
+        cors_origins="https://timecapsule-web.onrender.com/ , https://custom.example.com",
+        embedded_worker=True,
+    )
+    neon_settings.validate_production_secrets()
+    assert neon_settings.database_url.startswith("postgresql+psycopg2://")
+    assert "sslmode=require" in neon_settings.database_url
+    assert "channel_binding=require" in neon_settings.database_url
+    assert neon_settings.cors_origin_list == [
+        "https://timecapsule-web.onrender.com",
+        "https://custom.example.com",
+    ]
+
+    pg_engine = _build_engine(neon_settings.database_url, settings=neon_settings)
+    assert pg_engine.pool.size() == neon_settings.db_pool_size
+    assert pg_engine.pool._max_overflow == neon_settings.db_max_overflow
+    assert pg_engine.pool._pre_ping is True
+    assert pg_engine.pool._recycle == neon_settings.db_pool_recycle_seconds
+    pg_engine.dispose()
 
 
 def test_health_and_auth_csrf_flow(client: TestClient) -> None:

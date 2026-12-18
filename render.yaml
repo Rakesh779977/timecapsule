@@ -1,9 +1,3 @@
-databases:
-  - name: timecapsule-db
-    plan: free
-    databaseName: timecapsule
-    user: timecapsule
-
 services:
   - type: web
     name: timecapsule-api
@@ -20,9 +14,7 @@ services:
       - key: TIMECAPSULE_COOKIE_SAMESITE
         value: none
       - key: TIMECAPSULE_DATABASE_URL
-        fromDatabase:
-          name: timecapsule-db
-          property: connectionString
+        sync: false
       - key: TIMECAPSULE_SECRET_KEY
         generateValue: true
       - key: TIMECAPSULE_ADMIN_EMAIL
@@ -31,32 +23,8 @@ services:
         sync: false
       - key: TIMECAPSULE_CORS_ORIGINS
         sync: false
-
-  # Note: Render background workers (type: worker) require a paid Render instance type.
-  # On paid plans, uncomment or deploy the independent replay worker below:
-  - type: worker
-    name: timecapsule-replay-worker
-    runtime: docker
-    plan: starter
-    dockerfilePath: ./worker/Dockerfile
-    dockerContext: .
-    envVars:
-      - key: TIMECAPSULE_ENV
-        value: production
-      - key: TIMECAPSULE_DATABASE_URL
-        fromDatabase:
-          name: timecapsule-db
-          property: connectionString
-      - key: TIMECAPSULE_SECRET_KEY
-        fromService:
-          type: web
-          name: timecapsule-api
-          envVarKey: TIMECAPSULE_SECRET_KEY
-      - key: TIMECAPSULE_ADMIN_PASSWORD
-        fromService:
-          type: web
-          name: timecapsule-api
-          envVarKey: TIMECAPSULE_ADMIN_PASSWORD
+      - key: TIMECAPSULE_EMBEDDED_WORKER
+        value: "true"
 
   - type: web
     name: timecapsule-web
