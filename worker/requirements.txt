@@ -1,0 +1,7 @@
+sqlalchemy==2.0.37
+psycopg2-binary==2.9.10
+httpx==0.28.1
+fastapi==0.115.6
+pydantic==2.10.4
+pydantic-settings==2.7.1
+python-dotenv==1.0.1

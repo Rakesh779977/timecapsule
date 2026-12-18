@@ -1,0 +1,114 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-timecapsule}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-timecapsule}
+      POSTGRES_DB: ${POSTGRES_DB:-timecapsule}
+    ports:
+      - "5432:5432"
+    volumes:
+      - timecapsule_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-timecapsule} -d ${POSTGRES_DB:-timecapsule}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    environment:
+      TIMECAPSULE_ENV: development
+      TIMECAPSULE_DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-timecapsule}:${POSTGRES_PASSWORD:-timecapsule}@postgres:5432/${POSTGRES_DB:-timecapsule}
+      TIMECAPSULE_SECRET_KEY: ${TIMECAPSULE_SECRET_KEY:-dev-only-insecure-secret-change-in-production-32chars}
+      TIMECAPSULE_ADMIN_EMAIL: ${TIMECAPSULE_ADMIN_EMAIL:-admin@timecapsule.local}
+      TIMECAPSULE_ADMIN_PASSWORD: ${TIMECAPSULE_ADMIN_PASSWORD:-timecapsule-admin-dev}
+      TIMECAPSULE_COOKIE_SECURE: "false"
+      TIMECAPSULE_CORS_ORIGINS: http://localhost:5173,http://localhost:3000,http://127.0.0.1:5173
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health').read()"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  seed:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    environment:
+      TIMECAPSULE_ENV: development
+      TIMECAPSULE_DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-timecapsule}:${POSTGRES_PASSWORD:-timecapsule}@postgres:5432/${POSTGRES_DB:-timecapsule}
+      TIMECAPSULE_SECRET_KEY: ${TIMECAPSULE_SECRET_KEY:-dev-only-insecure-secret-change-in-production-32chars}
+      TIMECAPSULE_ADMIN_EMAIL: ${TIMECAPSULE_ADMIN_EMAIL:-admin@timecapsule.local}
+      TIMECAPSULE_ADMIN_PASSWORD: ${TIMECAPSULE_ADMIN_PASSWORD:-timecapsule-admin-dev}
+    volumes:
+      - timecapsule_shared:/shared
+    command: ["sh", "-c", "python /app/scripts/cli.py bootstrap --write-env /shared/demo.env"]
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: "no"
+
+  worker:
+    build:
+      context: .
+      dockerfile: worker/Dockerfile
+    environment:
+      TIMECAPSULE_ENV: development
+      TIMECAPSULE_DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-timecapsule}:${POSTGRES_PASSWORD:-timecapsule}@postgres:5432/${POSTGRES_DB:-timecapsule}
+      TIMECAPSULE_SECRET_KEY: ${TIMECAPSULE_SECRET_KEY:-dev-only-insecure-secret-change-in-production-32chars}
+      TIMECAPSULE_WORKER_ID: worker-docker-1
+      TIMECAPSULE_WORKER_POLL_INTERVAL_SECONDS: "1.0"
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  demo:
+    build:
+      context: .
+      dockerfile: demo/checkout_service/Dockerfile
+    environment:
+      DEMO_TIMECAPSULE_API_URL: http://backend:8000
+      DEMO_SERVICE_NAME: checkout-service
+      DEMO_SERVICE_ENV: development
+    volumes:
+      - timecapsule_shared:/shared
+    command: ["sh", "-c", "if [ -f /shared/demo.env ]; then . /shared/demo.env; export DEMO_TIMECAPSULE_API_KEY; fi; uvicorn demo.checkout_service.app.main:app --host 0.0.0.0 --port 8001"]
+    ports:
+      - "8001:8001"
+    depends_on:
+      seed:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health').read()"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+      args:
+        VITE_API_BASE_URL: http://localhost:8000
+    ports:
+      - "5173:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O-", "http://127.0.0.1:80/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  timecapsule_pgdata:
+  timecapsule_shared:
