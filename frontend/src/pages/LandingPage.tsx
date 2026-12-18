@@ -53,7 +53,7 @@ export function LandingPage() {
               Python SDK
             </a>
             <a
-              href="https://github.com/RakeshChoudhary77/timecapsule"
+              href="https://github.com/Rakesh779977/timecapsule"
               target="_blank"
               rel="noreferrer"
               className="text-slate-400 hover:text-slate-100 transition"
